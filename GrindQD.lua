@@ -197,11 +197,58 @@ local function setup()
         if not towardTrainer[room] then return fail("Start in one of the nearby Mercenary Guild practice rooms.") end
         session.room, session.home = room, room
     end
-    session.rockName, session.stage, session.checkSkill = rock.name, "practice", true
+    session.rockName, session.stage = rock.name, "practice"
+end
+
+local function recordSkill(uses, rank, now)
+    session.uses, session.rank = uses, rank
+    session.skillAt = now
+    if session.stage == "training" then
+        if rank > (session.trip.rank or -1) and uses > 0 then
+            session.stage, session.trip.stage = "return", "return"
+            setTrip(session.name, session.trip)
+            say("Quickdraw raised to " .. rank .. ". Returning to practice.")
+        end
+    else
+        session.ready = session.ready or uses == 0
+        if uses >= 5 then session.nearCycles = 0 end
+    end
+end
+
+local function readHudSkill(now)
+    local hud = DGHUD and DGHUD.controller
+    if not hud or not hud.started or not hud.character_entry_started
+        or tostring(hud.character_entry_name or ""):lower() ~= session.name:lower() then return end
+    local quiet = hud.quiet_refresh
+    local at = quiet and quiet.updated and quiet.updated.skill
+    local snapshot = hud.collector and hud.collector.snapshot and hud.collector.snapshot.skills
+    local clock = os.time()
+    local display = hud.settings and hud.settings.display
+    local period = tonumber(display and display.auto_refresh_seconds) or 0
+    if not snapshot or not snapshot.items or type(at) ~= "number" or at > clock
+        or clock - at > math.max(60, 2 * period) or snapshot == session.hudSkills then return end
+    -- Record the snapshot even when it's too old so it won't replace a direct check.
+    session.hudSkills = snapshot
+    if session.directSkillAt and at <= session.directSkillAt then return end
+    for _, row in ipairs(snapshot.items) do
+        if type(row.name) == "string" and row.name:lower() == "quickdraw" then
+            local uses, rank = tonumber(row.remain), tonumber(row.level)
+            if uses and rank and uses >= 0 then recordSkill(uses, rank, now) end
+            return
+        end
+    end
+end
+
+local function shouldCheckSkill(now)
+    -- The HUD's reports normally cover this. Only probe near zero after more practice.
+    return session.uses and session.uses > 0 and session.uses < 5
+        and session.nearCycles and session.nearCycles >= 2
+        and now >= math.max((session.skillAt or 0) + 3, session.nextSkillCheck or 0)
 end
 
 local function practice()
     if session.ready and not session.rockReady then
+        if not session.rank then return issue("skill", "skill") end
         if not session.trip then
             session.trip = { home = session.home, rank = session.rank, stage = "outbound" }
             setTrip(session.name, session.trip)
@@ -210,7 +257,11 @@ local function practice()
         return
     end
     if session.rockReady then return issue("unready rock", "unready rock") end
-    if session.checkSkill or session.uses == nil then return issue("skill", "skill") end
+    local now = getEpoch()
+    if shouldCheckSkill(now) then
+        session.nextSkillCheck, session.nearCycles = now + 8, 0
+        return issue("skill", "skill")
+    end
     if session.setupAgain then
         session.stage, session.items, session.setupAgain = "setup", nil, nil
         return
@@ -232,7 +283,7 @@ local function travel(room)
     if room == trip.home then
         session.stage, session.items, session.ready = "setup", nil, false
         session.probeLight = true
-        session.checkSkill, session.light, session.cycles = true, nil, 0
+        session.light, session.nearCycles = nil, 0
         session.trip = nil
         setTrip(session.name, nil)
         say("Back in your practice room.")
@@ -253,6 +304,7 @@ local function tick()
     local now = getEpoch()
     readRoundtime(vitals, now)
     local pending = session.pending
+    if not pending or pending.kind ~= "skill" then readHudSkill(now) end
     if pending and pending.kind == "walk" and room == pending.value then
         session.room, session.moveFailures = room, 0
         finish()
@@ -273,8 +325,11 @@ local function tick()
     if session.stage ~= "setup" and (not room or room <= 0) then return end
     if session.stage == "training" then
         if room == trainer and now >= session.trainingAt then
-            session.room, session.trainingAt = room, now + 6
-            issue("skill", "skill")
+            session.room, session.trainingAt = room, now + 15
+            if not session.skillAt or now - session.skillAt >= 12 then
+                -- An accepted lesson started at zero. Confirm the new rank if the HUD hasn't.
+                issue("skill", "skill")
+            end
         end
     elseif session.stage == "setup" then setup()
     elseif session.stage == "practice" then practice()
@@ -286,7 +341,7 @@ local function begin(name, room, trip)
         if entry.name ~= "GrindQD" and entry.isRunning() then return say("Stop " .. entry.name .. " first.") end
     end
     session = { name = name, room = room, home = trip and trip.home or (room and room > 0 and room or nil), trip = trip,
-        stage = trip and trip.stage or "setup", readyAt = getEpoch() + 0.4, cycles = 0, probeLight = true }
+        stage = trip and trip.stage or "setup", readyAt = getEpoch() + 0.4, probeLight = true }
     if session.stage == "training" then session.trainingAt = getEpoch() + 0.75 end
     timer = tempTimer(interval, tick, true)
     say("Started for " .. name .. (room and room > 0 and (" in room " .. room) or "") .. ".")
@@ -298,7 +353,7 @@ local function trainingLine(line)
         and line == "there you are given advanced instruction in the quickdraw skill until your return." then
         trip.stage, session.stage = "training", "training"
         setTrip(session.name, trip)
-        session.trainingAt = getEpoch() + 3
+        session.trainingAt = getEpoch() + 12
         finish()
         return true
     end
@@ -308,37 +363,23 @@ local function trainingLine(line)
         return true
     end
     if session.stage == "training" and line:match("^because you are still a relative novice ") then
-        session.trainingAt = getEpoch() + 3
+        session.trainingAt = math.max(session.trainingAt, getEpoch() + 3)
         return true
     end
 end
 
-local function skillLine(line, pending)
+local function skillLine(line, pending, now)
     local uses, rank = line:match("^%*?quickdraw%s+(%d+)%s+(%d+)$")
     if not uses then return end
     uses, rank = tonumber(uses), tonumber(rank)
-    session.uses, session.rank, session.checkSkill = uses, rank, false
+    session.directSkillAt = os.time()
+    recordSkill(uses, rank, now)
+    if not pending or pending.kind ~= "skill" then return end
     if session.stage == "training" then
-        if rank > (session.trip.rank or -1) and uses > 0 then
-            session.stage, session.trip.stage = "return", "return"
-            setTrip(session.name, session.trip)
-            say("Quickdraw raised to " .. rank .. ". Returning to practice.")
-        else
-            session.trainingChecks = (session.trainingChecks or 0) + 1
-            if session.trainingChecks >= 3 then
-                return fail("Quickdraw training is still pending. Saved your practice room.")
-            end
+        session.trainingChecks = (session.trainingChecks or 0) + 1
+        if session.trainingChecks >= 3 then
+            return fail("Quickdraw training is still pending. Saved your practice room.")
         end
-    elseif session.stage == "practice" then
-        if session.lastUses and uses >= session.lastUses and session.cycles >= 12 then
-            session.unchangedChecks = (session.unchangedChecks or 0) + 1
-            if session.unchangedChecks >= 3 then
-                return fail("Quickdraw uses did not decrease over 36 rock cycles.")
-            end
-        else
-            session.unchangedChecks = 0
-        end
-        session.lastUses, session.ready, session.cycles = uses, uses == 0, 0
     end
     finish()
 end
@@ -365,10 +406,11 @@ local function observe(raw)
             session.setupAgain, session.probeLight = true, true
         end
     end
+    if line:match("^%*?quickdraw%s+%d+%s+%d+$") then return skillLine(line, pending, now) end
     if not pending then return end
     local kind = pending.kind
     if kind == "inventory" then return inventoryLine(raw:match("^%s*(.-)%s*$"), pending) end
-    if kind == "skill" then return skillLine(line, pending) end
+    if kind == "skill" then return end
     if kind == "light" then
         if line:match("^it's too dark") or line:match("^this %a+ is not illuminated%.$") then
             session.light = false
@@ -415,15 +457,19 @@ local function observe(raw)
         session.rockReady = true
         local name, room, vitals = game()
         if name == session.name and room == session.room and (tonumber(vitals.hp) or 0) > 0
-            and not (session.ready or session.checkSkill or session.setupAgain) and session.cycles < 11 then
+            and not (session.ready or session.setupAgain or shouldCheckSkill(now)) then
             -- Keep only one pair outstanding, even when ready imposes server roundtime.
             return issue("unready rock", "unready rock", nil, "ready rock")
         end
         return finish()
     end
     if kind == "unready rock" and removed and itemName(removed) == session.rockName then
-        session.rockReady, session.cycles = false, session.cycles + 1
-        if session.cycles >= 12 then session.checkSkill = true end
+        session.rockReady = false
+        if session.uses and session.uses < 5 then
+            session.nearCycles = (session.nearCycles or 0) + 1
+        else
+            session.nearCycles = 0
+        end
         if pending.followup then
             pending.command, pending.kind, pending.followup = pending.followup, "ready rock", nil
             pending.deadline = math.max(pending.deadline, now + 6)
