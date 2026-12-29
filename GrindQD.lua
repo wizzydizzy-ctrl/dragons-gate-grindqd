@@ -189,6 +189,11 @@ local function setup()
             return fail("Keep one practice rock in your inventory.")
         end
     end
+    if not session.home then
+        local _, room = game()
+        if not towardTrainer[room] then return fail("Start in one of the nearby Mercenary Guild practice rooms.") end
+        session.room, session.home = room, room
+    end
     session.rockName, session.stage, session.checkSkill = rock.name, "practice", true
 end
 
@@ -251,7 +256,8 @@ local function tick()
         return
     end
     if room and room > 0 and room ~= session.room and session.stage ~= "training" then
-        return fail("Room changed unexpectedly.")
+        if not session.home and session.stage == "setup" then session.room = room
+        else return fail("Room changed unexpectedly.") end
     end
     if pending then
         if now >= pending.deadline then
@@ -260,7 +266,8 @@ local function tick()
         end
         return
     end
-    if now < math.max(session.readyAt, session.gmcpReadyAt or 0) or not room or room <= 0 then return end
+    if now < math.max(session.readyAt, session.gmcpReadyAt or 0) then return end
+    if session.stage ~= "setup" and (not room or room <= 0) then return end
     if session.stage == "training" then
         if room == trainer and now >= session.trainingAt then
             session.room, session.trainingAt = room, now + 6
@@ -275,11 +282,11 @@ local function begin(name, room, trip)
     for _, entry in pairs(DGCombatPackages.entries) do
         if entry.name ~= "GrindQD" and entry.isRunning() then return say("Stop " .. entry.name .. " first.") end
     end
-    session = { name = name, room = room, home = trip and trip.home or room, trip = trip,
+    session = { name = name, room = room, home = trip and trip.home or (room and room > 0 and room or nil), trip = trip,
         stage = trip and trip.stage or "setup", readyAt = getEpoch() + 0.4, cycles = 0, probeLight = true }
     if session.stage == "training" then session.trainingAt = getEpoch() + 0.75 end
     timer = tempTimer(interval, tick, true)
-    say("Started for " .. name .. " in room " .. room .. ".")
+    say("Started for " .. name .. (room and room > 0 and (" in room " .. room) or "") .. ".")
 end
 
 local function trainingLine(line)
@@ -321,7 +328,12 @@ local function skillLine(line, pending)
         end
     elseif session.stage == "practice" then
         if session.lastUses and uses >= session.lastUses and session.cycles >= 12 then
-            return fail("Quickdraw uses did not decrease over 12 rock cycles.")
+            session.unchangedChecks = (session.unchangedChecks or 0) + 1
+            if session.unchangedChecks >= 3 then
+                return fail("Quickdraw uses did not decrease over 36 rock cycles.")
+            end
+        else
+            session.unchangedChecks = 0
         end
         session.lastUses, session.ready, session.cycles = uses, uses == 0, 0
     end
@@ -424,6 +436,7 @@ local function observe(raw)
         or kind == "wear shield" and line:match("^you strap .+ to your .+arm%.$")
         or kind == "open" and line:match("^you open .-backpack%.$") then
         if kind == "wear shield" then session.shield = nil end
+        if kind == "light lantern" and not session.home then session.light = nil end
         session.items = nil
         return finish()
     end
@@ -525,7 +538,7 @@ function GrindQD.command(action)
     end
     if action == "status" then
         if session then
-            return say("Active (" .. session.stage .. "). Practice room " .. session.home .. ". Quickdraw uses remaining: "
+            return say("Active (" .. session.stage .. "). Practice room " .. tostring(session.home or "checking") .. ". Quickdraw uses remaining: "
                 .. tostring(session.uses or "checking") .. ".")
         end
         local name = game()
@@ -535,11 +548,12 @@ function GrindQD.command(action)
     if action == "start" then
         if session then return say("Already active.") end
         local name, room, vitals = game()
-        if type(name) ~= "string" or not room or room <= 0 or not tonumber(vitals.hp) then
-            return say("Log in and wait for GMCP character and room data.")
+        if type(name) ~= "string" or not tonumber(vitals.hp) or tonumber(vitals.hp) <= 0 then
+            return say("Log in and wait for GMCP character data.")
         end
         local trip = savedTrips[name:lower()]
-        if not towardTrainer[room] and room ~= trainer then
+        if trip and (not room or room <= 0) then return say("Wait for the current room before resuming the trainer trip.") end
+        if room and room > 0 and not towardTrainer[room] and room ~= trainer then
             return say("Start in a Mercenary Guild practice corridor, such as room 1650.")
         end
         if not trip and room == trainer then return say("Start in one of the nearby practice rooms.") end
