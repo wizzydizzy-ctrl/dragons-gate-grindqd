@@ -30,6 +30,8 @@ Type `grindqd` by itself to toggle practice. An active run resumes after an upda
 - Carry one backpack with room for any readied weapon and one practice rock. The rock can be in your carried inventory or backpack. Keep a lantern in the backpack for darkness.
 - Keep enough coin on hand for the trainer. Stop other combat automation before starting.
 
+This script sets Defensive on characters with verified stance eligibility. The status box shows whether the current character is eligible.
+
 ## What it does
 
 GrindQD checks your equipment, removes hand-held weapons and puts them in your backpack. In light it leaves your shield in place. In darkness it frees the shield hand if needed, takes the lantern out of the backpack and lights it. After the game confirms the rock is ready, GrindQD sends `unready rock` and `ready rock` together. It queues one pair at a time and uses the DGHUD Skills automatic refresh for the remaining uses. Turn on Skills under the HUD’s automatic refresh for a live count. Below five uses it can send a direct `skill` check to confirm progress. It also recognizes the game’s ready-to-train message.

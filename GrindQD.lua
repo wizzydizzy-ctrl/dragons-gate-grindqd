@@ -1,4 +1,5 @@
 local options = ...
+local stance = options.stance
 local GrindQD = {}
 local session, timer, sending
 local handlers = {}
@@ -331,8 +332,12 @@ local function tick()
                 issue("skill", "skill")
             end
         end
-    elseif session.stage == "setup" then setup()
-    elseif session.stage == "practice" then practice()
+    elseif session.stage == "setup" then
+        if stance and stance.step("defensive", now) then return end
+        setup()
+    elseif session.stage == "practice" then
+        if stance and stance.step("defensive", now) then return end
+        practice()
     elseif session.stage == "outbound" or session.stage == "return" then travel(room) end
 end
 
@@ -386,6 +391,7 @@ end
 
 local function observe(raw)
     if not session then return end
+    if stance then stance.observe(raw) end
     local line = raw:match("^[%s%c]*(.-)[%s%c]*$"):lower()
     local now, pending = getEpoch(), session.pending
     local delay = tonumber(line:match("^%[([%d.]+) sec%. delay%]$"))
@@ -541,7 +547,10 @@ local output = tempRegexTrigger("^(.+)$", function()
         end
     end
 end)
-event("sysDisconnectionEvent", function() stop("Disconnected.") end)
+event("sysDisconnectionEvent", function()
+    if stance then stance.reset() end
+    stop("Disconnected.")
+end)
 event("sysDataSendRequest", function(_, command)
     if not session or sending then return end
     local verb = command:lower():match("^%s*(%a+)")
@@ -609,6 +618,11 @@ function GrindQD.command(action)
                 rows[#rows + 1] = { "Quickdraw uses", session.uses or "Checking" }
             elseif trip then
                 rows[#rows + 1] = { "Saved return room", trip.home, "yellow" }
+            end
+            if stance then
+                local current, eligible = stance.status()
+                rows[#rows + 1] = { "Stance eligible", eligible }
+                rows[#rows + 1] = { "Combat stance", current }
             end
             return options.statusBox("GrindQD", options.version, rows)
         end

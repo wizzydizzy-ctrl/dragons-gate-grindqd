@@ -1,4 +1,4 @@
-local config, makeEngine, makeUpdater, makeDigest, makeStatusBox = ...
+local config, makeEngine, makeUpdater, makeDigest, makeStatusBox, makeStance = ...
 local name = "GrindQD"
 local root = getMudletHomeDir() .. "/DragonGateCombat"
 local package = {
@@ -104,7 +104,7 @@ local function saveTrips(trips)
 end
 
 local engine = makeEngine({ trips = readTrips(), saveTrips = saveTrips,
-    statusBox = makeStatusBox(), version = package.version })
+    statusBox = makeStatusBox(), version = package.version, stance = makeStance() })
 package.isRunning = engine.isRunning
 package.pauseForUpdate = engine.pauseForUpdate
 package.resumeAfterUpdate = engine.resumeAfterUpdate
