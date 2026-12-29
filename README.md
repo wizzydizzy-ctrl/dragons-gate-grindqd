@@ -32,7 +32,7 @@ Type `grindqd` by itself to toggle practice. An active run resumes after an upda
 
 ## What it does
 
-GrindQD checks your equipment, removes hand-held weapons and puts them in your backpack. In light it leaves your shield in place. In darkness it frees the shield hand if needed, takes the lantern out of the backpack and lights it. It retrieves the rock and alternates `ready rock` and `unready rock`, waiting for each server reply and any roundtime. It checks the skill periodically to verify the rock is earning uses.
+GrindQD checks your equipment, removes hand-held weapons and puts them in your backpack. In light it leaves your shield in place. In darkness it frees the shield hand if needed, takes the lantern out of the backpack and lights it. After the game confirms the rock is ready, GrindQD sends `unready rock` and `ready rock` together. It queues one pair at a time and pauses between pairs for periodic skill checks.
 
 When Quickdraw reaches zero uses, GrindQD walks to the Mercenary Guild trainer in room 1647 and sends `train raise 8`. It waits if the trainer reports a cooldown. After confirmed training it walks back to the room where you started. If the game sends the character to the menu for training, log back in on that character after the game allows it. GrindQD saves the return trip and resumes when GMCP reports the trainer room. It does not log in for you.
 

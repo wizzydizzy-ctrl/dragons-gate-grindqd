@@ -61,10 +61,13 @@ local function readRoundtime(vitals, now)
     end
 end
 
-local function issue(command, kind, value)
-    session.pending = { command = command, kind = kind, value = value, deadline = getEpoch() + 6 }
+local function issue(command, kind, value, followup)
+    session.pending = {
+        command = command, kind = kind, value = value, followup = followup, deadline = getEpoch() + 6,
+    }
     sending = true
     send(command)
+    if followup and session then send(followup) end
     sending = false
 end
 
@@ -410,11 +413,22 @@ local function observe(raw)
     if kind == "ready rock" and set then
         if itemName(set) ~= session.rockName then return fail("The game readied a different item.") end
         session.rockReady = true
+        local name, room, vitals = game()
+        if name == session.name and room == session.room and (tonumber(vitals.hp) or 0) > 0
+            and not (session.ready or session.checkSkill or session.setupAgain) and session.cycles < 11 then
+            -- Keep only one pair outstanding, even when ready imposes server roundtime.
+            return issue("unready rock", "unready rock", nil, "ready rock")
+        end
         return finish()
     end
     if kind == "unready rock" and removed and itemName(removed) == session.rockName then
         session.rockReady, session.cycles = false, session.cycles + 1
         if session.cycles >= 12 then session.checkSkill = true end
+        if pending.followup then
+            pending.command, pending.kind, pending.followup = pending.followup, "ready rock", nil
+            pending.deadline = math.max(pending.deadline, now + 6)
+            return
+        end
         return finish()
     end
     if kind == "remove weapon" and removed and itemName(removed) == pending.value.name then
