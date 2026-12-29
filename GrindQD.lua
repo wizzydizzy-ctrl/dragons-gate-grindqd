@@ -597,6 +597,21 @@ function GrindQD.command(action)
         return say("Stopped.")
     end
     if action == "status" then
+        if options.statusBox then
+            local name = game()
+            local trip = name and savedTrips[name:lower()]
+            local rows = { { "Session", session and "RUNNING" or "STOPPED", session and "green" or "red" } }
+            if session then
+                local stages = { setup = "Preparing equipment", practice = "Practicing Quickdraw",
+                    outbound = "Going to the trainer", training = "Training", ["return"] = "Returning to practice" }
+                rows[#rows + 1] = { "Activity", stages[session.stage] or session.stage }
+                rows[#rows + 1] = { "Practice room", session.home or "Checking" }
+                rows[#rows + 1] = { "Quickdraw uses", session.uses or "Checking" }
+            elseif trip then
+                rows[#rows + 1] = { "Saved return room", trip.home, "yellow" }
+            end
+            return options.statusBox("GrindQD", options.version, rows)
+        end
         if session then
             return say("Active (" .. session.stage .. "). Practice room " .. tostring(session.home or "checking") .. ". Quickdraw uses remaining: "
                 .. tostring(session.uses or "checking") .. ".")

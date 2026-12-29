@@ -1,4 +1,4 @@
-local config, makeEngine, makeUpdater, makeDigest = ...
+local config, makeEngine, makeUpdater, makeDigest, makeStatusBox = ...
 local name = "GrindQD"
 local root = getMudletHomeDir() .. "/DragonGateCombat"
 local package = {
@@ -103,7 +103,8 @@ local function saveTrips(trips)
     return wrote and closed and os.rename(tripsPath .. ".tmp", tripsPath)
 end
 
-local engine = makeEngine({ trips = readTrips(), saveTrips = saveTrips })
+local engine = makeEngine({ trips = readTrips(), saveTrips = saveTrips,
+    statusBox = makeStatusBox(), version = package.version })
 package.isRunning = engine.isRunning
 package.pauseForUpdate = engine.pauseForUpdate
 package.resumeAfterUpdate = engine.resumeAfterUpdate
@@ -136,7 +137,7 @@ function package.run(action)
     action = (action or ""):lower():match("^%s*(.-)%s*$")
     if action == "check" or action == "update" then return updater.fetch(action) end
     if action == "rollback" then return updater.rollback() end
-    if action == "status" or action == "help" then package.say("Version " .. package.version .. ".") end
+    if action == "help" then package.say("Version " .. package.version .. ".") end
     if action == "help" then package.say("grindqd check | update | rollback.") end
     return engine.command(action)
 end

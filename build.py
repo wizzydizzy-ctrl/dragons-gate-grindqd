@@ -55,9 +55,10 @@ def build(version, output):
     engine = lua_function("GrindQD.lua")
     updater = lua_function("updater.lua")
     digest = lua_function("sha256.lua")
+    status_box = lua_function("StatusBox.lua")
 
     package = output / "GrindQD.mpackage"
-    runtime = initialize + f'initialize({{version = "{version}", repository = "{REPO}"}}, {engine}, {updater}, {digest})\n'
+    runtime = initialize + f'initialize({{version = "{version}", repository = "{REPO}"}}, {engine}, {updater}, {digest}, {status_box})\n'
     write_package(package, version, runtime, r"(?i)^grindqd(?:[ \t]+(.*))?$")
 
     install = initialize + (
