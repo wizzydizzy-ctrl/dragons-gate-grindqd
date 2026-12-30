@@ -1,4 +1,4 @@
-local config, makeEngine, makeUpdater, makeDigest, makeStatusBox, makeStance = ...
+local config, makeEngine, makeUpdater, makeDigest, makeStatusBox, makeStance, makeAbbreviations = ...
 local name = "GrindQD"
 local root = getMudletHomeDir() .. "/DragonGateCombat"
 local package = {
@@ -133,8 +133,13 @@ function package.previous()
     if ok and type(value) == "table" then return value end
 end
 
+local abbreviate = makeAbbreviations()
+local commands = "start stop status/stats help check update rollback"
+
 function package.run(action)
-    action = (action or ""):lower():match("^%s*(.-)%s*$")
+    local problem
+    action, problem = abbreviate(action, commands)
+    if problem then return package.say(problem) end
     if action == "check" or action == "update" then return updater.fetch(action) end
     if action == "rollback" then return updater.rollback() end
     if action == "help" then package.say("Version " .. package.version .. ".") end

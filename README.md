@@ -1,5 +1,7 @@
 # GrindQD
 
+After the script name, use a unique prefix of at least three letters or a singular or plural form. For example, try `grindqd stat` or `grindqd upd`. Ambiguous prefixes list the available choices.
+
 Practice Quickdraw in a Mercenary Guild corridor and train it when the game reports zero uses remaining.
 
 ## Install or update
