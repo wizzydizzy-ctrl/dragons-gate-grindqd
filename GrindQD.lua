@@ -149,7 +149,7 @@ local function setup()
     for _, item in ipairs(session.items) do
         if item.position:match("shield") then shield = item end
         if item.equipped and item.position:match("hand") and not item.position:match("shield")
-            and not hasWord(item.name, "lantern") then
+            and not (hasWord(item.name, "lantern") or hasWord(item.name, "torch") or hasWord(item.name, "lamp")) then
             local word = selector(item, session.items)
             if not word then return fail("Could not safely identify " .. item.name .. " in your hands.") end
             if hasWord(item.name, "rock") then
@@ -159,8 +159,10 @@ local function setup()
         end
     end
 
-    local lantern = findItem("lantern", true)
-    if session.probeLight and lantern then return issue("remove lantern", "probe lantern") end
+    local lantern = findItem("lantern", true) or findItem("torch", true) or findItem("lamp", true)
+    if session.probeLight and lantern and hasWord(lantern.name, "lantern") and not DGAutoLight then
+        return issue("remove lantern", "probe lantern")
+    end
     session.probeLight = nil
     if session.light == nil then return issue("look", "light") end
     if not session.light and not lantern then
@@ -300,6 +302,14 @@ end
 local function tick()
     local name, room, vitals = game()
     if not session then return end
+    if DGAutoLight then
+        local waiting, finished = DGAutoLight.waiting(session)
+        if waiting then return end
+        if finished then
+            local _, success = DGAutoLight.result()
+            if success then session.items = nil end
+        end
+    end
     if name ~= session.name then return fail("Character changed.") end
     if (tonumber(vitals.hp) or 1) <= 0 then return fail("Character is down.") end
     local now = getEpoch()
@@ -394,6 +404,11 @@ local function observe(raw)
     if stance then stance.observe(raw) end
     local line = raw:match("^[%s%c]*(.-)[%s%c]*$"):lower()
     local now, pending = getEpoch(), session.pending
+    if DGAutoLight and DGAutoLight.waitForLocalLight(session, raw) then
+        if pending and pending.kind == "light" then finish() end
+        session.light = true
+        return
+    end
     local delay = tonumber(line:match("^%[([%d.]+) sec%. delay%]$"))
     if delay then
         session.readyAt = math.max(session.readyAt, now + delay + 0.12)
@@ -408,7 +423,7 @@ local function observe(raw)
     if session.stage == "practice" then
         if (line == "the area darkens." or line:match("^it's too dark")) and not findItem("lantern", true) then
             session.setupAgain, session.light = true, false
-        elseif line == "the area brightens." and findItem("lantern", true) then
+        elseif not DGAutoLight and line == "the area brightens." and findItem("lantern", true) then
             session.setupAgain, session.probeLight = true, true
         end
     end
