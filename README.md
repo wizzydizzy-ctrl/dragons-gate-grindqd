@@ -42,6 +42,8 @@ When Quickdraw reaches zero uses, GrindQD walks to the Mercenary Guild trainer i
 
 GrindQD stops if a command is rejected, the expected reply is missing, or the room changes unexpectedly. `grindqd status` shows a saved training trip. `grindqd stop` while stopped cancels that saved return.
 
+With [Dragon’s Gate Core](https://github.com/wizzydizzy-ctrl/dragons-gate-core) installed, `dgcore status` includes this package and `dgcore update` updates it along with the other installed automations.
+
 ## Build
 
 ```sh

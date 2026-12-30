@@ -117,7 +117,9 @@ local function inventoryLine(line, pending)
         return
     end
 
-    local label, position = line:match("^(.-)%s+%[[%d.]+%s+lbs?%]%s*(.*)$")
+    local label, position
+    if options.game then label, position = options.game.inventoryLabel(line)
+    else label, position = line:match("^(.-)%s+%[[%d.]+%s+lbs?%]%s*(.*)$") end
     if not label then return end
     pending.items = pending.items or {}
     pending.items[#pending.items + 1] = {
@@ -219,9 +221,15 @@ local function recordSkill(uses, rank, now)
 end
 
 local function readHudSkill(now)
-    local hud = DGHUD and DGHUD.controller
-    if not hud or not hud.started or not hud.character_entry_started
-        or tostring(hud.character_entry_name or ""):lower() ~= session.name:lower() then return end
+    local hud
+    if options.game then
+        hud = options.game.activeController(session.name)
+        if not hud then return end
+    else
+        hud = DGHUD and DGHUD.controller
+        if not hud or not hud.started or not hud.character_entry_started
+            or tostring(hud.character_entry_name or ""):lower() ~= session.name:lower() then return end
+    end
     local quiet = hud.quiet_refresh
     local at = quiet and quiet.updated and quiet.updated.skill
     local snapshot = hud.collector and hud.collector.snapshot and hud.collector.snapshot.skills

@@ -1,4 +1,5 @@
-local config, makeEngine, makeUpdater, makeDigest, makeStatusBox, makeStance, makeAbbreviations = ...
+local config, makeEngine, makeUpdater, makeDigest, makeStatusBox, makeStance, makeAbbreviations, makeCoreClient, makeGameData = ...
+local coreClient = makeCoreClient and makeCoreClient()
 local name = "GrindQD"
 local root = getMudletHomeDir() .. "/DragonGateCombat"
 local package = {
@@ -31,7 +32,8 @@ local function hash(bytes)
     digest = digest or makeDigest()
     return digest.hex(bytes)
 end
-local updater = makeUpdater(package, { hex = hash })
+local updater = coreClient and coreClient.updater(package, makeUpdater, { hex = hash })
+    or makeUpdater(package, { hex = hash })
 
 if entries[name] and not config.version then return entries[name].run("update") end
 
@@ -82,6 +84,7 @@ if not config.version then
 end
 
 if entries[name] then entries[name].dispose() end
+local game = coreClient.fields("game", makeGameData())
 local tripsPath = package.directory .. "/trips.json"
 local function readTrips()
     local file = io.open(tripsPath, "rb")
@@ -103,8 +106,8 @@ local function saveTrips(trips)
     return wrote and closed and os.rename(tripsPath .. ".tmp", tripsPath)
 end
 
-local engine = makeEngine({ trips = readTrips(), saveTrips = saveTrips,
-    statusBox = makeStatusBox(), version = package.version, stance = makeStance() })
+local engine = makeEngine({ game = game, trips = readTrips(), saveTrips = saveTrips,
+    statusBox = coreClient.call("statusBox", makeStatusBox()), version = package.version, stance = (coreClient.module("makeStance", makeStance))() })
 package.isRunning = engine.isRunning
 package.pauseForUpdate = engine.pauseForUpdate
 package.resumeAfterUpdate = engine.resumeAfterUpdate
@@ -133,7 +136,7 @@ function package.previous()
     if ok and type(value) == "table" then return value end
 end
 
-local abbreviate = makeAbbreviations()
+local abbreviate = coreClient.call("abbreviate", makeAbbreviations())
 local commands = "start stop status/stats help check update rollback"
 
 function package.run(action)
